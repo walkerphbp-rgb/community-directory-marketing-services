@@ -1,52 +1,145 @@
 # Community Directory & Marketing Services
 
-Cloudflare Worker + Static Assets + D1 package for the profile submission form.
+A lightweight community directory and marketing profile submission
+application using Cloudflare Workers and Cloudflare D1.
 
-## Package contents
+## Project Status
 
-- `public/index.html` — profile form, local Markdown generation, and local ZIP download; submits JSON to the Worker API.
-- `src/index.js` — Worker routes for health checks and profile submissions.
-- `migrations/0001_create_profile_submissions.sql` — initial D1 table and index.
-- `wrangler.toml` — Cloudflare deployment configuration and the existing D1 database binding.
+The application package has been uploaded to GitHub.
 
-## Current scope
+-   GitHub repository:
+    `walkerphbp-rgb/community-directory-marketing-services`
+-   Branch: `main`
+-   Cloudflare Worker: `community-directory-marketing-services`
+-   D1 database: `community-directory-db`
 
-This version stores profile submissions in D1. It does not implement user accounts,
-roles, invitations, approval workflows, or email notifications. New rows use
-`notification_status = 'not_configured'`. The API does not store IP addresses.
+**Important:** The updated Worker deployment and remote D1 database
+migration are pending separate authorization. The existing Worker URL
+does not confirm that the updated application is deployed.
 
-The form's local Markdown and ZIP generation remains available independently of
-successful server submission.
+## Package Structure
 
-## Cloudflare configuration
+``` text
+community-directory-marketing-services/
+├── public/
+│   └── index.html
+├── src/
+│   └── index.js
+├── migrations/
+│   └── 0001_create_profile_submissions.sql
+├── wrangler.toml
+└── README.md
+```
 
-The repository root is the Worker project root. The static site is served from
-`public/`; the Worker entry point is `src/index.js`. The D1 binding is `DB`, and
-the static-assets binding is `ASSETS`.
+## Application Features
 
-The configured D1 database is `community-directory-db`. The database ID in
-`wrangler.toml` is the ID supplied for the existing Cloudflare D1 database.
-Do not replace it with a placeholder.
+-   Collects company, organisation, brand and community profile
+    information.
+-   Supports profile details, offerings, proof highlights, audience,
+    marketing channels and communication preferences.
+-   Generates Markdown files locally.
+-   Generates a ZIP archive locally.
+-   Local Markdown and ZIP generation does not depend on a successful
+    server submission.
+-   Includes a consent field and honeypot field for basic form
+    protection.
 
-## Routes
+## Generated Markdown Files
 
-- `GET /api/health` — returns Worker health and whether the D1 binding exists.
-- `POST /api/profile-submissions` — validates and stores a profile submission.
+The local export produces:
 
-The API accepts the form's required fields, the optional `social_handles`,
-`proof_highlights`, and `guardrails` fields, the `voice` and `channels` arrays,
-consent, and the `bot-field` honeypot. Honeypot submissions are accepted without
-being stored. Request bodies are limited to 32 KiB.
+-   `INDEX.md`
+-   `01_entity_profile.md`
+-   `02_offerings_and_proof.md`
+-   `03_marketing_and_voice.md`
 
-## Deployment and migration are separate owner actions
+## Cloudflare Architecture
 
-This package is prepared for review and upload. It has not been uploaded or
-committed to GitHub, deployed to Cloudflare, or applied to the remote D1 database.
+The application is designed to use:
 
-Before enabling live submissions, the owner must separately authorize and run
-the D1 migration, then separately authorize deployment. Verify the migration
-and test the API before treating the live form as operational.
+-   Cloudflare Workers for request handling.
+-   Cloudflare static assets for the public HTML application.
+-   Cloudflare D1 for profile submission storage.
 
-Email notifications are not configured. Do not advertise that administrators
-will receive submission emails until a sending domain and verified destination
-are configured and tested.
+The Worker expects these bindings:
+
+  Binding    Purpose
+  ---------- ---------------------------
+  `DB`       D1 database
+  `ASSETS`   Static application assets
+
+The Wrangler configuration references the D1 database named
+`community-directory-db`.
+
+## API Routes
+
+### Health check
+
+`GET /api/health`
+
+Returns the Worker health response.
+
+### Profile submission
+
+`POST /api/profile-submissions`
+
+Accepts profile data as JSON and stores valid submissions in D1 when the
+database migration has been applied and the updated Worker is deployed.
+
+The request body limit is 32 KiB.
+
+## Database
+
+Migration file:
+
+`migrations/0001_create_profile_submissions.sql`
+
+The migration creates the `profile_submissions` table and its supporting
+date index.
+
+The migration has not yet been applied to the remote D1 database.
+
+## Email Notifications
+
+Email notifications are not configured.
+
+The database uses `notification_status` with a default value of
+`not_configured`.
+
+The application must not promise that administrators will receive
+submission emails. Email integration can be considered separately if a
+suitable sending domain and verified destination become available.
+
+## Scope and Limitations
+
+This version covers profile submissions and storage only.
+
+It does not currently implement:
+
+-   User accounts or authentication.
+-   Administrator or member roles.
+-   Approval or rejection workflows.
+-   Email notifications.
+-   Automated applicant follow-up.
+
+The API does not store IP addresses.
+
+## Deployment and Verification Status
+
+The initial Cloudflare Worker deployment was successful, and its
+existing public URL has been confirmed to load.
+
+The updated application package still requires:
+
+1.  Final read-only package verification.
+2.  Separate authorization to apply the remote D1 migration.
+3.  Separate authorization to deploy the updated Worker.
+4.  Live testing of form submission and database storage.
+
+No claim is made that these pending steps have been completed.
+
+## Operational Principle
+
+Keep the application lightweight and within the available free-tier
+services. Preserve local Markdown and ZIP export functionality
+independently of backend availability.
