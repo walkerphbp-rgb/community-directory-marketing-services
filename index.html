@@ -93,8 +93,7 @@
     <h1>Universal Entity &amp; AI Agent Context Builder</h1>
     <p class="sub">Capture your business, trade, creative project, or hobby in structured Markdown (<code>.md</code>) files so AI agents can build accurate marketing campaigns, social content, and workflows. Do not enter payment or sensitive personal ID details.</p>
 
-    <form name="universal-entity-profile" method="POST" data-netlify="true" netlify-honeypot="bot-field" enctype="multipart/form-data" id="entityForm">
-      <input type="hidden" name="form-name" value="universal-entity-profile" />
+    <form name="universal-entity-profile" id="entityForm">
       <p style="display:none;"><label>Ignore: <input name="bot-field" /></label></p>
 
       <!-- SECTION 1: IDENTITY -->
@@ -227,8 +226,6 @@
           <textarea name="guardrails" id="guardrails"></textarea>
         </div>
       </fieldset>
-
-      <input type="file" name="entity_zip" id="entityZipInput" style="display:none;" />
 
       <div class="field">
         <label class="chk">
@@ -401,38 +398,73 @@ ${guardrails || "- Only reference facts, services, and projects explicitly docum
       a.remove();
     });
 
+    function buildSubmissionPayload(form) {
+      const data = new FormData(form);
+
+      return {
+        entity_name: data.get("entity_name") || "",
+        entity_type: data.get("entity_type") || "",
+        niche: data.get("niche") || "",
+        location_reach: data.get("location_reach") || "",
+        tagline: data.get("tagline") || "",
+        story: data.get("story") || "",
+        public_contact: data.get("public_contact") || "",
+        social_handles: data.get("social_handles") || "",
+        offerings: data.get("offerings") || "",
+        usp: data.get("usp") || "",
+        proof_highlights: data.get("proof_highlights") || "",
+        target_audience: data.get("target_audience") || "",
+        primary_cta: data.get("primary_cta") || "",
+        pain_points: data.get("pain_points") || "",
+        voice: data.getAll("voice"),
+        channels: data.getAll("channels"),
+        guardrails: data.get("guardrails") || "",
+        consent: data.get("consent") === "Confirmed",
+        "bot-field": data.get("bot-field") || ""
+      };
+    }
+
     document.getElementById("entityForm").addEventListener("submit", async (e) => {
       e.preventDefault();
+
       const form = e.target;
       const banner = document.getElementById("statusBanner");
       const btn = document.getElementById("submitBtn");
 
       btn.disabled = true;
-      btn.textContent = "Building & Sending Context Package...";
+      btn.textContent = "Submitting Profile...";
+
+      banner.style.display = "none";
 
       try {
-        const pkg = await buildEntityZip();
-        const file = new File([pkg.blob], pkg.filename, { type: "application/zip" });
-
-        const dt = new DataTransfer();
-        dt.items.add(file);
-        document.getElementById("entityZipInput").files = dt.files;
-
-        const formData = new FormData(form);
-        const res = await fetch("/", {
+        const payload = buildSubmissionPayload(form);
+        const res = await fetch("/api/profile-submissions", {
           method: "POST",
-          body: formData
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
         });
 
-        if (!res.ok) throw new Error("HTTP " + res.status);
+        let result = {};
+        try {
+          result = await res.json();
+        } catch (_) {
+          // Keep the HTTP status as the fallback error.
+        }
+
+        if (!res.ok) {
+          throw new Error(result.error || `HTTP ${res.status}`);
+        }
 
         banner.className = "status-ok";
-        banner.textContent = `Submitted! "${pkg.filename}" has been sent to the repository intake queue.`;
+        banner.textContent =
+          "Profile details saved successfully. Email notifications are not configured yet.";
         banner.style.display = "block";
         form.reset();
       } catch (err) {
         banner.className = "status-err";
-        banner.textContent = "Network submission failed. Tap 'Download .ZIP to Device' to save your Markdown package locally.";
+        banner.textContent =
+          "Submission was not confirmed: " + err.message +
+          ". You can still use Download .ZIP to Device to save your package locally.";
         banner.style.display = "block";
       } finally {
         btn.disabled = false;
