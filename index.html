@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Universal Entity &amp; Brand Profile Builder (.MD + .ZIP)</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --accent: #0f766e;
+      --accent-dark: #115e59;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #cbd5e1;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    .wrap {
+      max-width: 740px;
+      margin: 0 auto;
+      background: var(--card);
+      border-radius: 10px;
+      padding: 20px;
+      box-shadow: 0 2px 12px rgba(15, 23, 42, 0.08);
+    }
+    h1 { margin: 0 0 6px; font-size: 1.32rem; color: var(--accent-dark); }
+    .sub { margin: 0 0 18px; color: var(--muted); font-size: 0.9rem; }
+    fieldset {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 18px;
+    }
+    legend {
+      font-weight: 700;
+      color: var(--accent-dark);
+      padding: 0 8px;
+      font-size: 1rem;
+    }
+    .field { margin-bottom: 14px; }
+    label { display: block; font-weight: 600; font-size: 0.9rem; margin-bottom: 4px; }
+    .hint { font-size: 0.78rem; color: var(--muted); margin-bottom: 4px; display: block; }
+    input, select, textarea {
+      width: 100%;
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 0.95rem;
+      font-family: inherit;
+    }
+    textarea { min-height: 76px; resize: vertical; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 580px) { .row { grid-template-columns: 1fr; } }
+    .checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 6px; }
+    .chk { display: flex; align-items: center; gap: 6px; font-weight: 400; font-size: 0.88rem; }
+    .chk input { width: auto; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+    button {
+      border: none;
+      border-radius: 6px;
+      padding: 12px 18px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover { background: var(--accent-dark); }
+    .btn-primary:disabled { opacity: 0.6; cursor: wait; }
+    .btn-secondary { background: #e2e8f0; color: var(--text); }
+    #statusBanner {
+      display: none;
+      margin-top: 16px;
+      padding: 14px;
+      border-radius: 8px;
+      font-size: 0.92rem;
+      font-weight: 600;
+    }
+    .status-ok { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+    .status-err { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Universal Entity &amp; AI Agent Context Builder</h1>
+    <p class="sub">Capture your business, trade, creative project, or hobby in structured Markdown (<code>.md</code>) files so AI agents can build accurate marketing campaigns, social content, and workflows. Do not enter payment or sensitive personal ID details.</p>
+
+    <form name="universal-entity-profile" method="POST" data-netlify="true" netlify-honeypot="bot-field" enctype="multipart/form-data" id="entityForm">
+      <input type="hidden" name="form-name" value="universal-entity-profile" />
+      <p style="display:none;"><label>Ignore: <input name="bot-field" /></label></p>
+
+      <!-- SECTION 1: IDENTITY -->
+      <fieldset>
+        <legend>1. Entity Identity &amp; Reach</legend>
+        <div class="row">
+          <div class="field">
+            <label>Entity / Brand / Project Name *</label>
+            <input type="text" name="entity_name" id="entityName" required placeholder="e.g. Jozi Rapid Plumbing, Bloom Events, RC Trail Builds" />
+          </div>
+          <div class="field">
+            <label>Entity Type *</label>
+            <select name="entity_type" id="entityType" required>
+              <option value="">Select type...</option>
+              <option value="Local Service / Trade Business">Local Service / Trade Business (e.g. Plumber, Electrician)</option>
+              <option value="Events / Hospitality / Creative">Events / Hospitality / Creative</option>
+              <option value="Retail / Product Brand">Retail / Product Brand</option>
+              <option value="Consultant / Freelancer / Agency">Consultant / Freelancer / Agency</option>
+              <option value="Hobbyist / Maker / Personal Project">Hobbyist / Maker / Personal Project</option>
+              <option value="Community / Non-Profit / Club">Community / Non-Profit / Club</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="field">
+            <label>Primary Category / Niche *</label>
+            <input type="text" name="niche" id="niche" required placeholder="e.g. Emergency plumbing, Wedding planning, Woodturning" />
+          </div>
+          <div class="field">
+            <label>Base Location &amp; Service / Audience Reach *</label>
+            <input type="text" name="location_reach" id="locationReach" required placeholder="e.g. Pretoria East (50km radius) or Global online" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label>One-Line Positioning Statement *</label>
+          <span class="hint">Who you help, what you do, and the main result or feeling they get.</span>
+          <input type="text" name="tagline" id="tagline" required placeholder="e.g. Fast, clean 24/7 burst-pipe and geyser repairs with upfront pricing." />
+        </div>
+
+        <div class="field">
+          <label>Story &amp; Background *</label>
+          <span class="hint">2–4 sentences on how you started, your experience, or why you are passionate about this.</span>
+          <textarea name="story" id="story" required></textarea>
+        </div>
+
+        <div class="row">
+          <div class="field">
+            <label>Public Contact (Phone / WhatsApp / Email) *</label>
+            <input type="text" name="public_contact" id="publicContact" required placeholder="How clients or collaborators reach you" />
+          </div>
+          <div class="field">
+            <label>Website &amp; Social Handles</label>
+            <input type="text" name="social_handles" id="socialHandles" placeholder="Website, @tiktok, Facebook page, Instagram..." />
+          </div>
+        </div>
+      </fieldset>
+
+      <!-- SECTION 2: OFFERINGS & PROOF -->
+      <fieldset>
+        <legend>2. What You Offer &amp; Proof</legend>
+        <div class="field">
+          <label>Core Services, Products, or Activities *</label>
+          <span class="hint">List your main offerings, packages, or what you build/share (one per line).</span>
+          <textarea name="offerings" id="offerings" required></textarea>
+        </div>
+
+        <div class="field">
+          <label>What Makes You Different? (USP) *</label>
+          <span class="hint">Why should someone choose or follow you over alternatives? (e.g. speed, craftsmanship, budget-friendly, rare niche).</span>
+          <textarea name="usp" id="usp" required></textarea>
+        </div>
+
+        <div class="field">
+          <label>Notable Projects, Highlights, or Credentials</label>
+          <span class="hint">List 2–5 real examples, past events, builds, certifications, or milestones an AI agent can reference truthfully.</span>
+          <textarea name="proof_highlights" id="proofHighlights"></textarea>
+        </div>
+      </fieldset>
+
+      <!-- SECTION 3: AI AGENT MARKETING & VOICE BRIEF -->
+      <fieldset>
+        <legend>3. Audience &amp; AI Agent Marketing Brief</legend>
+        <div class="row">
+          <div class="field">
+            <label>Ideal Audience / Customer *</label>
+            <input type="text" name="target_audience" id="targetAudience" required placeholder="e.g. Homeowners in Gauteng, Brides-to-be, DIY electronics fans" />
+          </div>
+          <div class="field">
+            <label>Primary Goal / Call-to-Action (CTA) *</label>
+            <input type="text" name="primary_cta" id="primaryCta" required placeholder="e.g. WhatsApp for a free quote, Book a call, Follow for build logs" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Top Problems You Solve or Value You Bring *</label>
+          <span class="hint">What frustrates your audience before they find you, or what inspires them to engage?</span>
+          <textarea name="pain_points" id="painPoints" required></textarea>
+        </div>
+
+        <div class="field">
+          <label>Brand Voice &amp; Personality *</label>
+          <div class="checks" id="voiceTone">
+            <label class="chk"><input type="checkbox" name="voice" value="Practical &amp; no-nonsense"> Practical &amp; no-nonsense</label>
+            <label class="chk"><input type="checkbox" name="voice" value="Warm &amp; community-focused"> Warm &amp; community-focused</label>
+            <label class="chk"><input type="checkbox" name="voice" value="Expert &amp; authoritative"> Expert &amp; authoritative</label>
+            <label class="chk"><input type="checkbox" name="voice" value="Energetic &amp; entertaining"> Energetic &amp; entertaining</label>
+            <label class="chk"><input type="checkbox" name="voice" value="Behind-the-scenes / maker"> Behind-the-scenes / maker</label>
+            <label class="chk"><input type="checkbox" name="voice" value="Luxury / polished"> Luxury / polished</label>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Target Channels for Content &amp; Agents</label>
+          <div class="checks" id="channels">
+            <label class="chk"><input type="checkbox" name="channels" value="Facebook (posts, local groups, ads)"> Facebook (posts, groups, ads)</label>
+            <label class="chk"><input type="checkbox" name="channels" value="TikTok (short-form video hooks &amp; scripts)"> TikTok (short video scripts)</label>
+            <label class="chk"><input type="checkbox" name="channels" value="Instagram Reels / Stories"> Instagram Reels / Stories</label>
+            <label class="chk"><input type="checkbox" name="channels" value="WhatsApp Status / Broadcasts"> WhatsApp Status / Broadcasts</label>
+            <label class="chk"><input type="checkbox" name="channels" value="YouTube Shorts / Long-form"> YouTube Shorts / Long-form</label>
+            <label class="chk"><input type="checkbox" name="channels" value="Website / Directory / Proposal Docs"> Website / Proposal Docs</label>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Guardrails &amp; Content Rules for AI Agents (Optional)</label>
+          <span class="hint">Things agents must NEVER claim or do (e.g. "Never quote fixed prices without a site visit", "Keep language simple, no jargon").</span>
+          <textarea name="guardrails" id="guardrails"></textarea>
+        </div>
+      </fieldset>
+
+      <input type="file" name="entity_zip" id="entityZipInput" style="display:none;" />
+
+      <div class="field">
+        <label class="chk">
+          <input type="checkbox" name="consent" id="consent" value="Confirmed" required />
+          <span>I confirm these details are accurate and consent to generating a repository profile package for AI agent workflows. *</span>
+        </label>
+      </div>
+
+      <div class="actions">
+        <button type="submit" class="btn-primary" id="submitBtn">Submit Profile Package</button>
+        <button type="button" class="btn-secondary" id="localZipBtn">Download .ZIP to Device</button>
+      </div>
+    </form>
+
+    <div id="statusBanner"></div>
+  </div>
+
+  <script>
+    function slugify(str) {
+      return (str || "entity").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "entity";
+    }
+
+    function escYaml(str) {
+      return (str || "").replace(/"/g, '\\"').replace(/\r?\n/g, " ");
+    }
+
+    function checkedValues(containerId) {
+      return [...document.querySelectorAll(`#${containerId} input[type="checkbox"]:checked`)].map(i => i.value);
+    }
+
+    async function buildEntityZip() {
+      const name = document.getElementById("entityName").value.trim();
+      const type = document.getElementById("entityType").value;
+      const niche = document.getElementById("niche").value.trim();
+      const reach = document.getElementById("locationReach").value.trim();
+      const tagline = document.getElementById("tagline").value.trim();
+      const story = document.getElementById("story").value.trim();
+      const contact = document.getElementById("publicContact").value.trim();
+      const socials = document.getElementById("socialHandles").value.trim();
+      const offerings = document.getElementById("offerings").value.trim();
+      const usp = document.getElementById("usp").value.trim();
+      const proof = document.getElementById("proofHighlights").value.trim();
+      const audience = document.getElementById("targetAudience").value.trim();
+      const cta = document.getElementById("primaryCta").value.trim();
+      const painPoints = document.getElementById("painPoints").value.trim();
+      const tones = checkedValues("voiceTone");
+      const channels = checkedValues("channels");
+      const guardrails = document.getElementById("guardrails").value.trim();
+
+      const slug = slugify(name);
+      const dateStr = new Date().toISOString().slice(0, 10);
+      const folderName = `${slug}-agent-context`;
+
+      const indexMd = `---
+schema: icm-universal-entity-v1
+entity_name: "${escYaml(name)}"
+entity_type: "${escYaml(type)}"
+niche: "${escYaml(niche)}"
+location_reach: "${escYaml(reach)}"
+primary_cta: "${escYaml(cta)}"
+updated: "${dateStr}"
+---
+
+# ${name} — AI Agent Context Index
+
+- **Type & Niche:** ${type} — ${niche}
+- **Positioning:** ${tagline}
+- **Location / Reach:** ${reach}
+- **Public Contact:** ${contact}
+- **Primary Call-to-Action:** ${cta}
+
+## Repository Context Map
+- \`01_entity_profile.md\` — Core identity, origin story, contact details, and social handles
+- \`02_offerings_and_proof.md\` — Services/products/activities, differentiators, and verified highlights
+- \`03_marketing_and_voice.md\` — Target audience, pain points, Facebook/TikTok channel focus, brand voice, and agent guardrails
+`;
+
+      const profileMd = `---
+entity_name: "${escYaml(name)}"
+entity_type: "${escYaml(type)}"
+niche: "${escYaml(niche)}"
+location_reach: "${escYaml(reach)}"
+---
+
+# ${name} — Entity Profile
+
+## Positioning
+${tagline}
+
+## Background & Story
+${story}
+
+## Contact & Channels
+- **Public Contact:** ${contact}
+- **Web & Social Handles:** ${socials || "Not specified"}
+- **Base & Reach:** ${reach}
+`;
+
+      const offeringsMd = `---
+entity_name: "${escYaml(name)}"
+niche: "${escYaml(niche)}"
+---
+
+# Offerings & Verified Proof
+
+## Core Services, Products, or Activities
+${offerings}
+
+## Key Differentiators (USP)
+${usp}
+
+## Notable Projects, Highlights & Credentials
+${proof || "No specific highlights listed yet — do not invent past projects or certifications."}
+`;
+
+      const marketingMd = `---
+entity_name: "${escYaml(name)}"
+target_audience: "${escYaml(audience)}"
+primary_cta: "${escYaml(cta)}"
+channels: [${channels.map(c => `"${escYaml(c)}"`).join(", ")}]
+tone: [${tones.map(t => `"${escYaml(t)}"`).join(", ")}]
+---
+
+# Audience & Marketing Campaign Brief
+
+## Target Audience
+${audience}
+
+## Audience Pain Points & Motivations
+${painPoints}
+
+## Brand Voice & Tone
+${tones.length ? tones.map(t => `- ${t}`).join("\n") : "- Authentic, clear, and helpful"}
+
+## Priority Content Platforms
+${channels.length ? channels.map(c => `- ${c}`).join("\n") : "- General social media"}
+
+## Primary Call-to-Action (CTA)
+${cta}
+
+## Agent Guardrails (Strict Do-Nots)
+${guardrails || "- Only reference facts, services, and projects explicitly documented in this repository."}
+`;
+
+      const zip = new JSZip();
+      const folder = zip.folder(folderName);
+      folder.file("INDEX.md", indexMd);
+      folder.file("01_entity_profile.md", profileMd);
+      folder.file("02_offerings_and_proof.md", offeringsMd);
+      folder.file("03_marketing_and_voice.md", marketingMd);
+
+      const blob = await zip.generateAsync({ type: "blob" });
+      const base64 = await zip.generateAsync({ type: "base64" });
+      return {
+        filename: `${folderName}.zip`,
+        blob,
+        dataUri: "data:application/zip;base64," + base64
+      };
+    }
+
+    document.getElementById("localZipBtn").addEventListener("click", async () => {
+      const form = document.getElementById("entityForm");
+      if (!form.reportValidity()) return;
+      const pkg = await buildEntityZip();
+      const a = document.createElement("a");
+      a.href = pkg.dataUri;
+      a.download = pkg.filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    });
+
+    document.getElementById("entityForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const form = e.target;
+      const banner = document.getElementById("statusBanner");
+      const btn = document.getElementById("submitBtn");
+
+      btn.disabled = true;
+      btn.textContent = "Building & Sending Context Package...";
+
+      try {
+        const pkg = await buildEntityZip();
+        const file = new File([pkg.blob], pkg.filename, { type: "application/zip" });
+
+        const dt = new DataTransfer();
+        dt.items.add(file);
+        document.getElementById("entityZipInput").files = dt.files;
+
+        const formData = new FormData(form);
+        const res = await fetch("/", {
+          method: "POST",
+          body: formData
+        });
+
+        if (!res.ok) throw new Error("HTTP " + res.status);
+
+        banner.className = "status-ok";
+        banner.textContent = `Submitted! "${pkg.filename}" has been sent to the repository intake queue.`;
+        banner.style.display = "block";
+        form.reset();
+      } catch (err) {
+        banner.className = "status-err";
+        banner.textContent = "Network submission failed. Tap 'Download .ZIP to Device' to save your Markdown package locally.";
+        banner.style.display = "block";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Submit Profile Package";
+      }
+    });
+  </script>
+</body>
+</html>
