@@ -12,3 +12,8 @@ binding = "DB"
 database_name = "community-directory-db"
 database_id = "be72743c-50ba-4bee-8c5c-b9b9bef1f417"
 migrations_dir = "migrations"
+
+[[previews.d1_databases]]
+binding = "DB"
+database_name = "community-directory-preview"
+database_id = "e3fc4f59-6307-41b9-817c-1fc926aedfff"
