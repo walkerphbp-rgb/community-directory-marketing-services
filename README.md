@@ -143,3 +143,23 @@ No claim is made that these pending steps have been completed.
 Keep the application lightweight and within the available free-tier
 services. Preserve local Markdown and ZIP export functionality
 independently of backend availability.
+
+
+## Phase 1 Administrator API (branch: phase1/read-only-admin-api)
+
+The Phase 1 branch adds protected, read-only routes. These routes are not active on the live Worker until a separate deployment is authorized and completed.
+
+- `POST /api/admin/login` — validates the configured Administrator password and issues a signed 15-minute session token.
+- `GET /api/admin/profile-submissions` — returns up to the latest 100 stored submissions. It has no write, approve, reject, or delete operation.
+
+Before deploying this branch, configure these Worker settings in the Cloudflare dashboard:
+
+- Secret `ADMIN_PASSWORD`: a unique, strong password of at least 16 characters.
+- Secret `SESSION_SECRET`: a cryptographically random secret of at least 32 characters.
+- Variable `DASHBOARD_ORIGIN`: the exact HTTPS origin of the published Render static site (origin only; no path or trailing slash).
+
+Do not commit these values, put them in the HTML, or send them through GitHub. The login route requires the exact configured dashboard Origin. CORS is an additional browser boundary, not a replacement for password/session authentication. The in-memory login-failure throttle is best-effort and is not a distributed rate limiter.
+
+The dashboard keeps its session token in page memory only. It does not save the Administrator password, token, or returned submissions in localStorage. Signing out, closing the page, or reloading ends the browser session.
+
+No database migration is required for these read-only routes. Deployment, live configuration, and end-to-end verification remain separate authorization steps.
