@@ -66,7 +66,8 @@ function dashboardOrigin(request, env) {
   if (!configured || !supplied || supplied !== configured) return null;
   try {
     const parsed = new URL(configured);
-    if (parsed.protocol !== "https:" && parsed.hostname !== "localhost") return null;
+    if (parsed.origin !== configured) return null;
+    if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && parsed.hostname === "localhost")) return null;
   } catch {
     return null;
   }
@@ -165,6 +166,10 @@ async function handleSubmission(request, env) {
     input = JSON.parse(rawBody);
   } catch {
     return jsonResponse({ error: "Request body must contain valid JSON." }, 400);
+  }
+
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return jsonResponse({ error: "Request body must be a JSON object." }, 400);
   }
 
   if (typeof input["bot-field"] === "string" && input["bot-field"].trim()) {
@@ -306,7 +311,10 @@ async function handleAdminLogin(request, env) {
     return adminJson(request, env, { error: "Invalid login request." }, 400);
   }
 
-  const supplied = typeof input.password === "string" ? input.password : "";
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return adminJson(request, env, { error: "Invalid login request." }, 400);
+  }
+  const supplied = typeof input.password === "string" && input.password.length <= 1024 ? input.password : "";
   if (!constantTimeEqual(supplied, env.ADMIN_PASSWORD)) {
     recordLoginFailure(attempt.key);
     return adminJson(request, env, { error: "Invalid Administrator credentials." }, 401);
