@@ -1,30 +1,36 @@
 /**
  * Cloudflare Worker API for Community Directory & Marketing Services.
  *
- * Expected D1 binding: DB
- * Routes:
+ * Public routes:
  *   GET  /api/health
  *   POST /api/profile-submissions
  *
- * This file is the Worker source only. Place it inside a folder named `src`
- * and name it `index.js` as requested.
+ * Protected, read-only Administrator routes:
+ *   POST /api/admin/login
+ *   GET  /api/admin/profile-submissions
+ *
+ * Required Worker secrets:
+ *   ADMIN_PASSWORD  - strong Administrator password (minimum 16 characters)
+ *   SESSION_SECRET  - random signing secret (minimum 32 characters)
+ *
+ * Required Worker variable:
+ *   DASHBOARD_ORIGIN - exact HTTPS origin of the deployed Render dashboard.
+ *   Example: https://your-dashboard.onrender.com
+ *
+ * The dashboard token is short-lived and must be kept in browser memory only.
  */
 
 const MAX_BODY_BYTES = 32 * 1024;
+const SESSION_TTL_SECONDS = 15 * 60;
+const MAX_ADMIN_ROWS = 100;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const MAX_LOGIN_FAILURES = 5;
+const loginFailures = new Map();
 
 const REQUIRED_TEXT_FIELDS = [
-  "entity_name",
-  "entity_type",
-  "niche",
-  "location_reach",
-  "tagline",
-  "story",
-  "public_contact",
-  "offerings",
-  "usp",
-  "target_audience",
-  "primary_cta",
-  "pain_points",
+  "entity_name", "entity_type", "niche", "location_reach", "tagline",
+  "story", "public_contact", "offerings", "usp", "target_audience",
+  "primary_cta", "pain_points",
 ];
 
 const ALLOWED_ENTITY_TYPES = [
@@ -37,22 +43,52 @@ const ALLOWED_ENTITY_TYPES = [
   "Other",
 ];
 
-const OPTIONAL_TEXT_FIELDS = [
-  "social_handles",
-  "proof_highlights",
-  "guardrails",
-];
-
+const OPTIONAL_TEXT_FIELDS = ["social_handles", "proof_highlights", "guardrails"];
 const ARRAY_FIELDS = ["voice", "channels"];
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
 
-function jsonResponse(data, status = 200) {
+function jsonResponse(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       "content-type": "application/json; charset=utf-8",
       "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+      ...extraHeaders,
     },
   });
+}
+
+function dashboardOrigin(request, env) {
+  const configured = env.DASHBOARD_ORIGIN;
+  const supplied = request.headers.get("Origin");
+  if (!configured || !supplied || supplied !== configured) return null;
+  try {
+    const parsed = new URL(configured);
+    if (parsed.protocol !== "https:" && parsed.hostname !== "localhost") return null;
+  } catch {
+    return null;
+  }
+  return configured;
+}
+
+function corsHeaders(origin) {
+  return {
+    "access-control-allow-origin": origin,
+    "access-control-allow-methods": "GET, POST, OPTIONS",
+    "access-control-allow-headers": "Authorization, Content-Type",
+    "access-control-max-age": "600",
+    "vary": "Origin",
+  };
+}
+
+function adminJson(request, env, data, status = 200) {
+  const origin = dashboardOrigin(request, env);
+  if (!origin) {
+    return jsonResponse({ error: "Dashboard origin is not authorized." }, 403);
+  }
+  return jsonResponse(data, status, corsHeaders(origin));
 }
 
 function cleanText(value, maxLength = 5000) {
@@ -68,7 +104,6 @@ function validateProfile(input) {
   }
 
   const profile = {};
-
   for (const field of REQUIRED_TEXT_FIELDS) {
     const value = cleanText(input[field]);
     if (!value) return { error: `Missing or invalid field: ${field}` };
@@ -97,16 +132,10 @@ function validateProfile(input) {
     profile[field] = value.map((item) => item.trim()).filter(Boolean);
   }
 
-  if (
-    input.consent !== true &&
-    input.consent !== "on" &&
-    input.consent !== "yes"
-  ) {
+  if (input.consent !== true && input.consent !== "on" && input.consent !== "yes") {
     return { error: "Consent is required." };
   }
   profile.consent = true;
-
-  // Honeypot is checked separately and is never stored in profile_data.
   return { profile };
 }
 
@@ -127,8 +156,7 @@ async function handleSubmission(request, env) {
   } catch {
     return jsonResponse({ error: "Unable to read request body." }, 400);
   }
-
-  if (new TextEncoder().encode(rawBody).byteLength > MAX_BODY_BYTES) {
+  if (encoder.encode(rawBody).byteLength > MAX_BODY_BYTES) {
     return jsonResponse({ error: "Request body is too large." }, 413);
   }
 
@@ -139,48 +167,222 @@ async function handleSubmission(request, env) {
     return jsonResponse({ error: "Request body must contain valid JSON." }, 400);
   }
 
-  // Quietly accept bot submissions without storing them or revealing the trap.
   if (typeof input["bot-field"] === "string" && input["bot-field"].trim()) {
     return jsonResponse({ ok: true, accepted: true }, 202);
   }
 
   const validation = validateProfile(input);
-  if (validation.error) {
-    return jsonResponse({ error: validation.error }, 400);
-  }
-
-  if (!env.DB) {
-    return jsonResponse({ error: "Database is not configured." }, 503);
-  }
+  if (validation.error) return jsonResponse({ error: validation.error }, 400);
+  if (!env.DB) return jsonResponse({ error: "Database is not configured." }, 503);
 
   const id = crypto.randomUUID();
-  const entityName = validation.profile.entity_name;
-
   try {
     await env.DB.prepare(
       `INSERT INTO profile_submissions
         (id, entity_name, profile_data, notification_status)
        VALUES (?, ?, ?, 'not_configured')`
-    )
-      .bind(id, entityName, JSON.stringify(validation.profile))
-      .run();
+    ).bind(id, validation.profile.entity_name, JSON.stringify(validation.profile)).run();
   } catch {
     return jsonResponse({ error: "Submission could not be saved." }, 500);
   }
 
-  return jsonResponse(
-    {
-      ok: true,
-      submission_id: id,
-      notification_status: "not_configured",
-    },
-    201
+  return jsonResponse({
+    ok: true,
+    submission_id: id,
+    notification_status: "not_configured",
+  }, 201);
+}
+
+function base64UrlEncode(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+}
+
+function base64UrlDecode(value) {
+  const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
+  const binary = atob(padded);
+  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+}
+
+function constantTimeEqual(left, right) {
+  const a = encoder.encode(left);
+  const b = encoder.encode(right);
+  let difference = a.length ^ b.length;
+  const length = Math.max(a.length, b.length);
+  for (let i = 0; i < length; i++) {
+    difference |= (a[i % (a.length || 1)] || 0) ^ (b[i % (b.length || 1)] || 0);
+  }
+  return difference === 0;
+}
+
+async function signSession(payload, secret) {
+  const key = await crypto.subtle.importKey(
+    "raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
   );
+  const body = base64UrlEncode(encoder.encode(JSON.stringify(payload)));
+  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(body));
+  return body + "." + base64UrlEncode(new Uint8Array(signature));
+}
+
+async function verifySession(token, secret) {
+  if (typeof token !== "string" || token.length > 2048) return false;
+  const parts = token.split(".");
+  if (parts.length !== 2) return false;
+  try {
+    const key = await crypto.subtle.importKey(
+      "raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]
+    );
+    const valid = await crypto.subtle.verify(
+      "HMAC", key, base64UrlDecode(parts[1]), encoder.encode(parts[0])
+    );
+    if (!valid) return false;
+    const payload = JSON.parse(decoder.decode(base64UrlDecode(parts[0])));
+    return payload.sub === "admin" &&
+      Number.isInteger(payload.exp) &&
+      payload.exp > Math.floor(Date.now() / 1000);
+  } catch {
+    return false;
+  }
+}
+
+function authConfigurationReady(env) {
+  return typeof env.ADMIN_PASSWORD === "string" &&
+    env.ADMIN_PASSWORD.length >= 16 &&
+    typeof env.SESSION_SECRET === "string" &&
+    env.SESSION_SECRET.length >= 32 &&
+    Boolean(env.DASHBOARD_ORIGIN);
+}
+
+function loginAllowed(request) {
+  const key = request.headers.get("CF-Connecting-IP") || "unknown";
+  const now = Date.now();
+  const entry = loginFailures.get(key);
+  if (!entry || now - entry.startedAt > LOGIN_WINDOW_MS) {
+    loginFailures.set(key, { count: 0, startedAt: now });
+    return { allowed: true, key };
+  }
+  return { allowed: entry.count < MAX_LOGIN_FAILURES, key };
+}
+
+function recordLoginFailure(key) {
+  const now = Date.now();
+  const entry = loginFailures.get(key) || { count: 0, startedAt: now };
+  if (now - entry.startedAt > LOGIN_WINDOW_MS) {
+    entry.count = 0;
+    entry.startedAt = now;
+  }
+  entry.count += 1;
+  loginFailures.set(key, entry);
+  if (loginFailures.size > 500) {
+    for (const [ip, item] of loginFailures) {
+      if (now - item.startedAt > LOGIN_WINDOW_MS) loginFailures.delete(ip);
+    }
+  }
+}
+
+async function handleAdminLogin(request, env) {
+  if (!authConfigurationReady(env)) {
+    return adminJson(request, env, { error: "Administrator authentication is not configured." }, 503);
+  }
+  const attempt = loginAllowed(request);
+  if (!attempt.allowed) {
+    return adminJson(request, env, { error: "Too many login attempts. Try again later." }, 429);
+  }
+
+  if (!(request.headers.get("content-type") || "").toLowerCase().includes("application/json")) {
+    return adminJson(request, env, { error: "Content-Type must be application/json." }, 415);
+  }
+
+  let input;
+  try {
+    const raw = await request.text();
+    if (encoder.encode(raw).byteLength > 2048) {
+      return adminJson(request, env, { error: "Request is too large." }, 413);
+    }
+    input = JSON.parse(raw);
+  } catch {
+    return adminJson(request, env, { error: "Invalid login request." }, 400);
+  }
+
+  const supplied = typeof input.password === "string" ? input.password : "";
+  if (!constantTimeEqual(supplied, env.ADMIN_PASSWORD)) {
+    recordLoginFailure(attempt.key);
+    return adminJson(request, env, { error: "Invalid Administrator credentials." }, 401);
+  }
+
+  loginFailures.delete(attempt.key);
+  const now = Math.floor(Date.now() / 1000);
+  const token = await signSession({ sub: "admin", iat: now, exp: now + SESSION_TTL_SECONDS }, env.SESSION_SECRET);
+  return adminJson(request, env, {
+    ok: true,
+    token,
+    expires_in: SESSION_TTL_SECONDS,
+  });
+}
+
+async function handleAdminRows(request, env) {
+  if (!authConfigurationReady(env)) {
+    return adminJson(request, env, { error: "Administrator authentication is not configured." }, 503);
+  }
+  const authorization = request.headers.get("Authorization") || "";
+  const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
+  if (!(await verifySession(token, env.SESSION_SECRET))) {
+    return adminJson(request, env, { error: "Administrator session is invalid or expired." }, 401);
+  }
+  if (!env.DB) return adminJson(request, env, { error: "Database is not configured." }, 503);
+
+  try {
+    const result = await env.DB.prepare(
+      `SELECT id, created_at, entity_name, profile_data, notification_status
+       FROM profile_submissions
+       ORDER BY created_at DESC, id DESC
+       LIMIT ?`
+    ).bind(MAX_ADMIN_ROWS + 1).all();
+
+    const records = result.results || [];
+    const hasMore = records.length > MAX_ADMIN_ROWS;
+    const rows = records.slice(0, MAX_ADMIN_ROWS).map((row) => {
+      let profile = {};
+      try {
+        profile = JSON.parse(row.profile_data);
+      } catch {
+        profile = { raw_profile_data: "Stored profile could not be parsed." };
+      }
+      return {
+        id: row.id,
+        created_at: row.created_at,
+        entity_name: row.entity_name,
+        notification_status: row.notification_status,
+        profile,
+      };
+    });
+
+    return adminJson(request, env, { ok: true, rows, count: rows.length, has_more: hasMore });
+  } catch {
+    return adminJson(request, env, { error: "Submissions could not be loaded." }, 500);
+  }
 }
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    if (url.pathname.startsWith("/api/admin/")) {
+      const origin = dashboardOrigin(request, env);
+      if (!origin) return jsonResponse({ error: "Dashboard origin is not authorized." }, 403);
+      if (request.method === "OPTIONS") {
+        return new Response(null, { status: 204, headers: corsHeaders(origin) });
+      }
+      if (request.method === "POST" && url.pathname === "/api/admin/login") {
+        return handleAdminLogin(request, env);
+      }
+      if (request.method === "GET" && url.pathname === "/api/admin/profile-submissions") {
+        return handleAdminRows(request, env);
+      }
+      return adminJson(request, env, { error: "Not found." }, 404);
+    }
 
     if (request.method === "GET" && url.pathname === "/api/health") {
       return jsonResponse({
@@ -194,11 +396,7 @@ export default {
       return handleSubmission(request, env);
     }
 
-    // Serve the site when a static-assets binding is configured.
-    if (env.ASSETS) {
-      return env.ASSETS.fetch(request);
-    }
-
+    if (env.ASSETS) return env.ASSETS.fetch(request);
     return jsonResponse({ error: "Not found." }, 404);
   },
 };
