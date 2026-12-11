@@ -7,11 +7,17 @@ directory = "./public"
 binding = "ASSETS"
 run_worker_first = ["/api/*"]
 
+[vars]
+DASHBOARD_ORIGIN = "https://d1-mobile-dashboard.onrender.com"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "community-directory-db"
 database_id = "be72743c-50ba-4bee-8c5c-b9b9bef1f417"
 migrations_dir = "migrations"
+
+[previews.vars]
+DASHBOARD_ORIGIN = "https://d1-mobile-dashboard.onrender.com"
 
 [[previews.d1_databases]]
 binding = "DB"
