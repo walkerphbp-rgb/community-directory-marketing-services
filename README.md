@@ -13,9 +13,7 @@ The application package has been uploaded to GitHub.
 -   Cloudflare Worker: `community-directory-marketing-services`
 -   D1 database: `community-directory-db`
 
-**Important:** The updated Worker deployment and remote D1 database
-migration are pending separate authorization. The existing Worker URL
-does not confirm that the updated application is deployed.
+**Current live status (10 Dec 2026):** The Community Directory Worker is deployed and its public URL has been confirmed to load. The initial D1 migration `0001_create_profile_submissions.sql` was applied and post-migration verification was closed as PASS. The Phase 1 Administrator API described below is a separate branch change and is not live until separately deployed.
 
 ## Package Structure
 
@@ -97,7 +95,7 @@ Migration file:
 The migration creates the `profile_submissions` table and its supporting
 date index.
 
-The migration has not yet been applied to the remote D1 database.
+The initial migration was applied to the remote D1 database on 10 Dec 2026; post-migration verification was closed as PASS. No additional migration is introduced by the Phase 1 Administrator API.
 
 ## Email Notifications
 
@@ -112,12 +110,7 @@ suitable sending domain and verified destination become available.
 
 ## Scope and Limitations
 
-This version covers profile submissions and storage only.
-
-It does not currently implement:
-
--   User accounts or authentication.
--   Administrator or member roles.
+The existing live submission application covers profile submissions and storage. The Phase 1 branch adds a single Administrator password/session for read-only viewing only. It does not implement general user accounts or member roles.
 -   Approval or rejection workflows.
 -   Email notifications.
 -   Automated applicant follow-up.
@@ -126,17 +119,9 @@ The API does not store IP addresses.
 
 ## Deployment and Verification Status
 
-The initial Cloudflare Worker deployment was successful, and its
-existing public URL has been confirmed to load.
+The initial Cloudflare Worker deployment is live and its public URL has been confirmed to load. The initial D1 migration was applied and post-migration verification was closed as PASS on 10 Dec 2026.
 
-The updated application package still requires:
-
-1.  Final read-only package verification.
-2.  Separate authorization to apply the remote D1 migration.
-3.  Separate authorization to deploy the updated Worker.
-4.  Live testing of form submission and database storage.
-
-No claim is made that these pending steps have been completed.
+The Phase 1 Administrator API in this branch still requires code review, configuration of the documented Worker secrets/variable, separate authorization to deploy the Worker update, and live end-to-end testing. No claim is made that the new Administrator routes are live.
 
 ## Operational Principle
 
