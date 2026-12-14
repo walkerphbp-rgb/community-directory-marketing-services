@@ -16,6 +16,14 @@ database_name = "community-directory-db"
 database_id = "be72743c-50ba-4bee-8c5c-b9b9bef1f417"
 migrations_dir = "migrations"
 
+[[durable_objects.bindings]]
+name = "ADMIN_LOGIN_LIMITER"
+class_name = "AdminLoginRateLimiter"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["AdminLoginRateLimiter"]
+
 [previews.vars]
 DASHBOARD_ORIGIN = "https://d1-mobile-dashboard.onrender.com"
 
@@ -23,3 +31,7 @@ DASHBOARD_ORIGIN = "https://d1-mobile-dashboard.onrender.com"
 binding = "DB"
 database_name = "community-directory-preview"
 database_id = "e3fc4f59-6307-41b9-817c-1fc926aedfff"
+
+[[previews.durable_objects.bindings]]
+name = "ADMIN_LOGIN_LIMITER"
+class_name = "AdminLoginRateLimiter"
