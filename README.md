@@ -147,7 +147,7 @@ Do not commit these values, put them in the HTML, or send them through GitHub. T
 
 The dashboard keeps its session token in page memory only. It does not save the Administrator password, token, or returned submissions in localStorage. Signing out, closing the page, or reloading ends the browser session.
 
-No database migration is required for these read-only routes. Deployment, live configuration, and end-to-end verification remain separate authorization steps.
+No D1 schema migration is required for these read-only routes. A separate Durable Object namespace migration is declared in `wrangler.toml` and provisions the login-limiter storage when the Worker is deployed. Deployment, live configuration, and end-to-end verification remain separate authorization steps.
 
 
 ### Administrator login protection
