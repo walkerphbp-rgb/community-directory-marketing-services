@@ -143,8 +143,22 @@ Before deploying this branch, configure these Worker settings in the Cloudflare 
 - Secret `SESSION_SECRET`: a cryptographically random secret of at least 32 characters.
 - Variable `DASHBOARD_ORIGIN`: the exact HTTPS origin of the published Render static site (origin only; no path or trailing slash).
 
-Do not commit these values, put them in the HTML, or send them through GitHub. The login route requires the exact configured dashboard Origin. CORS is an additional browser boundary, not a replacement for password/session authentication. The in-memory login-failure throttle is best-effort and is not a distributed rate limiter.
+Do not commit these values, put them in the HTML, or send them through GitHub. The login route requires the exact configured dashboard Origin. CORS is an additional browser boundary, not a replacement for password/session authentication. Administrator login failures are tracked by a SQLite-backed Cloudflare Durable Object. It applies a strict shared 15-minute sliding window across Cloudflare locations: at most 5 failed attempts per hashed client IP and 40 failed attempts account-wide. Raw IP addresses are not stored. Successful password checks release their reservation; failed or malformed attempts remain counted until the 15-minute window expires. If the Durable Object is unavailable, login fails closed with HTTP 503. This adds no D1 table or migration.
 
 The dashboard keeps its session token in page memory only. It does not save the Administrator password, token, or returned submissions in localStorage. Signing out, closing the page, or reloading ends the browser session.
 
-No database migration is required for these read-only routes. Deployment, live configuration, and end-to-end verification remain separate authorization steps.
+No D1 schema migration is required for these read-only routes. A separate Durable Object namespace migration is declared in `wrangler.toml` and provisions the login-limiter storage when the Worker is deployed. Deployment, live configuration, and end-to-end verification remain separate authorization steps.
+
+
+### Administrator login protection
+
+The Worker uses a SQLite-backed Durable Object for globally coordinated login-attempt accounting. The Durable Object is provisioned through Wrangler migration `v1`; it has separate storage for each Worker Preview and production. It does not use the production D1 database for rate-limit state.
+
+- Maximum 5 failed or malformed login attempts per hashed client IP in any rolling 15-minute window.
+- Maximum 40 failed or malformed login attempts across the Administrator endpoint in any rolling 15-minute window.
+- Only a SHA-256 hash of the Cloudflare-provided client IP is stored.
+- A successful password check releases its reserved attempt.
+- The Worker fails closed with HTTP 503 if it cannot reserve or release an attempt.
+- A 429 response includes a `Retry-After` header.
+
+These limits are security controls, not a guarantee against all denial-of-service traffic. The account-wide threshold can temporarily block legitimate login during a coordinated attack. Preview and production Durable Object storage are isolated by Cloudflare.

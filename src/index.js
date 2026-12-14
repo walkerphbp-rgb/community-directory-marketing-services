@@ -23,9 +23,6 @@
 const MAX_BODY_BYTES = 32 * 1024;
 const SESSION_TTL_SECONDS = 15 * 60;
 const MAX_ADMIN_ROWS = 100;
-const LOGIN_WINDOW_MS = 15 * 60 * 1000;
-const MAX_LOGIN_FAILURES = 5;
-const loginFailures = new Map();
 
 const REQUIRED_TEXT_FIELDS = [
   "entity_name", "entity_type", "niche", "location_reach", "tagline",
@@ -84,12 +81,12 @@ function corsHeaders(origin) {
   };
 }
 
-function adminJson(request, env, data, status = 200) {
+function adminJson(request, env, data, status = 200, extraHeaders = {}) {
   const origin = dashboardOrigin(request, env);
   if (!origin) {
     return jsonResponse({ error: "Dashboard origin is not authorized." }, 403);
   }
-  return jsonResponse(data, status, corsHeaders(origin));
+  return jsonResponse(data, status, { ...corsHeaders(origin), ...extraHeaders });
 }
 
 function cleanText(value, maxLength = 5000) {
@@ -257,43 +254,66 @@ function authConfigurationReady(env) {
     env.ADMIN_PASSWORD.length >= 16 &&
     typeof env.SESSION_SECRET === "string" &&
     env.SESSION_SECRET.length >= 32 &&
-    Boolean(env.DASHBOARD_ORIGIN);
+    Boolean(env.DASHBOARD_ORIGIN) &&
+    env.ADMIN_LOGIN_LIMITER &&
+    typeof env.ADMIN_LOGIN_LIMITER.idFromName === "function" &&
+    typeof env.ADMIN_LOGIN_LIMITER.get === "function";
 }
 
-function loginAllowed(request) {
-  const key = request.headers.get("CF-Connecting-IP") || "unknown";
-  const now = Date.now();
-  const entry = loginFailures.get(key);
-  if (!entry || now - entry.startedAt > LOGIN_WINDOW_MS) {
-    loginFailures.set(key, { count: 0, startedAt: now });
-    return { allowed: true, key };
+async function reserveLoginAttempt(request, env) {
+  const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(clientIp));
+  const ipHash = Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0")
+  ).join("");
+  const attemptId = crypto.randomUUID();
+  const limiterId = env.ADMIN_LOGIN_LIMITER.idFromName("admin-login");
+  const limiter = env.ADMIN_LOGIN_LIMITER.get(limiterId);
+  const response = await limiter.fetch("https://admin-login-limiter/reserve", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ ipHash, attemptId }),
+  });
+  if (!response.ok) throw new Error("Login limiter reservation failed.");
+  const result = await response.json();
+  if (!result || typeof result.allowed !== "boolean") {
+    throw new Error("Login limiter returned an invalid reservation result.");
   }
-  return { allowed: entry.count < MAX_LOGIN_FAILURES, key };
+  if (!result.allowed && (!Number.isFinite(result.retryAfter) || result.retryAfter < 1)) {
+    throw new Error("Login limiter returned an invalid retry interval.");
+  }
+  return { ...result, attemptId, limiter };
 }
 
-function recordLoginFailure(key) {
-  const now = Date.now();
-  const entry = loginFailures.get(key) || { count: 0, startedAt: now };
-  if (now - entry.startedAt > LOGIN_WINDOW_MS) {
-    entry.count = 0;
-    entry.startedAt = now;
-  }
-  entry.count += 1;
-  loginFailures.set(key, entry);
-  if (loginFailures.size > 500) {
-    for (const [ip, item] of loginFailures) {
-      if (now - item.startedAt > LOGIN_WINDOW_MS) loginFailures.delete(ip);
-    }
-  }
+async function releaseLoginAttempt(limiter, attemptId) {
+  const response = await limiter.fetch("https://admin-login-limiter/release", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ attemptId }),
+  });
+  if (!response.ok) throw new Error("Login limiter release failed.");
+  const result = await response.json();
+  if (result.released !== true) throw new Error("Login limiter release was not confirmed.");
 }
 
 async function handleAdminLogin(request, env) {
   if (!authConfigurationReady(env)) {
     return adminJson(request, env, { error: "Administrator authentication is not configured." }, 503);
   }
-  const attempt = loginAllowed(request);
+  let attempt;
+  try {
+    attempt = await reserveLoginAttempt(request, env);
+  } catch {
+    return adminJson(request, env, { error: "Administrator login protection is unavailable." }, 503);
+  }
   if (!attempt.allowed) {
-    return adminJson(request, env, { error: "Too many login attempts. Try again later." }, 429);
+    return adminJson(
+      request,
+      env,
+      { error: "Too many login attempts. Try again later." },
+      429,
+      { "retry-after": String(attempt.retryAfter || 900) }
+    );
   }
 
   if (!(request.headers.get("content-type") || "").toLowerCase().includes("application/json")) {
@@ -316,11 +336,14 @@ async function handleAdminLogin(request, env) {
   }
   const supplied = typeof input.password === "string" && input.password.length <= 1024 ? input.password : "";
   if (!constantTimeEqual(supplied, env.ADMIN_PASSWORD)) {
-    recordLoginFailure(attempt.key);
     return adminJson(request, env, { error: "Invalid Administrator credentials." }, 401);
   }
 
-  loginFailures.delete(attempt.key);
+  try {
+    await releaseLoginAttempt(attempt.limiter, attempt.attemptId);
+  } catch {
+    return adminJson(request, env, { error: "Administrator login protection is unavailable." }, 503);
+  }
   const now = Math.floor(Date.now() / 1000);
   const token = await signSession({ sub: "admin", iat: now, exp: now + SESSION_TTL_SECONDS }, env.SESSION_SECRET);
   return adminJson(request, env, {
@@ -408,3 +431,6 @@ export default {
     return jsonResponse({ error: "Not found." }, 404);
   },
 };
+
+
+export { AdminLoginRateLimiter } from "./admin-login-rate-limiter.js";
