@@ -276,6 +276,12 @@ async function reserveLoginAttempt(request, env) {
   });
   if (!response.ok) throw new Error("Login limiter reservation failed.");
   const result = await response.json();
+  if (!result || typeof result.allowed !== "boolean") {
+    throw new Error("Login limiter returned an invalid reservation result.");
+  }
+  if (!result.allowed && (!Number.isFinite(result.retryAfter) || result.retryAfter < 1)) {
+    throw new Error("Login limiter returned an invalid retry interval.");
+  }
   return { ...result, attemptId, limiter };
 }
 
